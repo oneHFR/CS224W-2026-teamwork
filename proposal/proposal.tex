@@ -1,0 +1,137 @@
+% =====================================================================
+% CS224W Course Project Proposal (Autumn 2026) -- NeurIPS 2022 style
+%
+% 编译:   latexmk -pdf proposal.tex      (或 Overleaf 上传本文件夹, 编译器 pdfLaTeX)
+% 要求:   正文约 2 页 (图表多时可略超, Ed #150), 不写 abstract;
+%         References 不计入页数; 每组只交一份, 提交人在 Gradescope 里加组员 (Ed #141)
+% 占位:   所有 \TODO{...} 都是待填内容, 交之前全文搜 TODO 确认清空
+% =====================================================================
+
+\documentclass{article}
+
+% [preprint] 显示作者姓名且不加行号; 页脚改成课程信息 (见下面 \@noticestring)
+\usepackage[preprint]{neurips_2022}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[hidelinks]{hyperref}
+\usepackage{url}
+\usepackage{booktabs}
+\usepackage{amsfonts,amsmath,amssymb}
+\usepackage{nicefrac}
+\usepackage{microtype}
+\usepackage{xcolor}
+\usepackage{graphicx}
+
+% 页脚: 不冒充 NeurIPS 投稿
+\makeatletter
+\renewcommand{\@noticestring}{CS224W: Machine Learning with Graphs, Stanford University, Autumn 2026. Course project proposal.}
+\makeatother
+
+% 占位符, 交稿前删光
+\newcommand{\TODO}[1]{\textcolor{red}{[TODO: #1]}}
+
+\title{Are Classic GNNs Still Strong Baselines on Industrial Graphs?\\ Revisiting Luo et al.\ on GraphLand}
+
+% 每位组员: 姓名 + SUNet ID (Stanford 邮箱 @ 前面那部分)
+\author{%
+  \TODO{Member 1 Name} \\
+  SUNet ID: \texttt{\TODO{sunet1}} \\
+  \And
+  \TODO{Member 2 Name} \\
+  SUNet ID: \texttt{\TODO{sunet2}} \\
+  \And
+  \TODO{Member 3 Name} \\
+  SUNet ID: \texttt{\TODO{sunet3}} \\
+}
+
+\begin{document}
+
+\maketitle
+
+% ---------------------------------------------------------------------
+\section{Introduction and Application Domain}
+% 对应 rubric 的 motivation: 真实问题 + 为什么是图 + 核心问题 + 贡献
+
+Many high-stakes problems on online platforms are node classification problems: which crowdsourcing workers are fraudulent, or which users of a social network publish content that must be moderated. The signal lies not only in a user's own activity but also in whom they interact with (fraudsters take the same tasks; similar creators follow each other), so a user--interaction graph is the natural representation and GNNs the natural model family.
+
+Which GNN to use is unsettled. Recent work proposes increasingly complex graph transformers, while \citet{luo2024classic} show that classic message-passing GNNs (GCN, GraphSAGE, GAT) equipped with three simple training techniques (residual connections, normalization and dropout) match or outperform these transformers on 17 of 18 standard benchmarks. Those benchmarks, however, are mostly academic graphs (citation networks, Wikipedia, co-purchase graphs). GraphLand~\citep{bazhenov2025graphland} recently released real industrial graphs with rich tabular node features, where graph-free gradient-boosted trees are known to be strong competitors.
+
+\textbf{Central question.} Does the finding of \citet{luo2024classic} transfer to industrial graphs it was never tested on? Concretely, we will (i) reproduce the classic-GNN recipe on two GraphLand datasets, (ii) ablate each technique to measure how much it contributes, and (iii) compare against graph-free baselines and a graph transformer to see whether ``classic GNN + tricks'' is still the strongest simple choice.
+
+% ---------------------------------------------------------------------
+\section{Dataset}
+% 数字由 3-Teamwork/data-GraphLand/ 里的原始文件统计 (edgelist 每条无向边存了两个方向)
+
+We use two public datasets from GraphLand~\citep{bazhenov2025graphland}, both available in PyTorch Geometric as \texttt{GraphLandDataset} and released under an open license on Zenodo. Both are binary node classification tasks with class imbalance, and GraphLand's official metric for them is average precision (AP).
+
+\begin{itemize}
+  \item \textbf{tolokers-2}: nodes are workers on the Toloka crowdsourcing platform, and an edge connects two workers who worked on the same task. The target is whether a worker was banned in a project, i.e.\ fraud detection. Node features are 16 tabular attributes (12 numerical, 4 categorical) describing the worker's profile and performance.
+  \item \textbf{artnet-exp}: nodes are users of an art-sharing social network, and an edge is a subscription between two users (treated as undirected). The target is whether a user creates explicit content, i.e.\ content moderation. Node features are 75 attributes (48 numerical, 27 categorical) aggregating the user's activity.
+\end{itemize}
+
+\begin{table}[h]
+  \centering
+  \caption{Dataset statistics (computed from the released files).}
+  \label{tab:data}
+  \begin{tabular}{lrrrrl}
+    \toprule
+    Dataset & \#Nodes & \#Edges (undirected) & Avg.\ degree & Positive rate & Metric \\
+    \midrule
+    tolokers-2 & 11,758 & 519,000 & 88.3 & 21.8\% & AP \\
+    artnet-exp & 50,405 & 280,348 & 11.1 & 10.0\% & AP \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+We use GraphLand's random split \texttt{RH} (50\%/25\%/25\% train/validation/test) as the main setting, which matches the transductive setting of \citet{luo2024classic}. tolokers-2 is small but dense, artnet-exp four times larger and sparse; both train full-batch on a free Colab GPU.
+
+% ---------------------------------------------------------------------
+\section{Graph ML Methods}
+
+\textbf{Backbones.} We use the three classic GNNs studied by \citet{luo2024classic}: GCN~\citep{kipf2017gcn}, GraphSAGE~\citep{hamilton2017sage} and GAT~\citep{velickovic2018gat}. Each layer computes a message-passing update $\tilde{\mathbf{h}}_v^{(l+1)} = \mathrm{CONV}^{(l)}\big(\mathbf{h}^{(l)}_v, \{\mathbf{h}^{(l)}_u : u \in N(v)\}\big)$. For GCN, for example,
+\begin{equation}
+  \mathrm{CONV}^{(l)} = \mathbf{W}^{(l)} \sum_{u \in N(v)\cup\{v\}} \frac{\mathbf{h}_u^{(l)}}{\sqrt{(|N(u)|+1)(|N(v)|+1)}},
+\end{equation}
+GraphSAGE combines $\mathbf{h}_v^{(l)}$ with the mean of its neighbors' embeddings through separate weight matrices, and GAT replaces the fixed weights with learned attention coefficients over neighbors.
+
+\textbf{The three techniques.} Following \citet{luo2024classic}, each layer wraps the convolution with normalization, dropout and a residual connection:
+\begin{equation}
+  \mathbf{h}_v^{(l+1)} = \underbrace{\mathbf{h}_v^{(l)}}_{\text{residual}} + \mathrm{Dropout}\Big(\mathrm{ReLU}\big(\mathrm{Norm}(\tilde{\mathbf{h}}_v^{(l+1)})\big)\Big),
+\end{equation}
+where Norm is batch normalization~\citep{ioffe2015bn} and the residual connection~\citep{he2016resnet} lets deeper models keep each node's own (highly informative) tabular features. A linear layer encodes the input features before the first GNN layer, and a linear head outputs class logits. These are the design choices covered in L4--L5.
+
+\textbf{Baselines.} (1) An MLP with the same residual/normalization blocks but no message passing, which isolates the value of the graph; (2) gradient-boosted trees on the node features~\citep{ke2017lightgbm}, the standard strong baseline on tabular data; (3) as a stretch goal, a graph transformer, SGFormer~\citep{wu2023sgformer}, the type of model \citet{luo2024classic} compared against. All models are implemented with PyTorch Geometric~\citep{fey2019pyg}.
+
+% ---------------------------------------------------------------------
+\section{Experimental Plan}
+
+\textbf{Main comparison.} For each dataset, we train GCN, GraphSAGE and GAT with all three techniques, the MLP, and the tree baseline, tuning hidden size, depth and dropout on the validation set. We report test AP (and ROC-AUC) as mean $\pm$ std over at least 3 random seeds, and compare our numbers with those reported in GraphLand as a sanity check.
+
+\textbf{Ablations.} (1) A full $2 \times 2$ grid over residual on/off and normalization on/off for each backbone, plus a dropout sweep; (2) depth (2 to 8 layers) with and without residual connections, to test the claim that residuals enable deeper classic GNNs; (3) the low-label split \texttt{RL} and the temporal split \texttt{TH} from GraphLand, to test whether the conclusions hold under distribution shift; (4) as an extension, trees on neighborhood-aggregated features, which inject graph information without a GNN.
+
+\textbf{Preliminary results.} Our first run on tolokers-2 (GCN, untuned, CPU) already shows the expected trend (Table~\ref{tab:prelim}): the graph helps substantially over a graph-free tree model, and residual connections and batch normalization each help and are complementary. GraphSAGE, GAT and artnet-exp are running.
+
+\begin{table}[h]
+  \centering
+  \caption{Preliminary test AP on tolokers-2 (\texttt{RH} split; GCN with 3 layers, hidden size 64, untuned).}
+  \label{tab:prelim}
+  \begin{tabular}{lccccc}
+    \toprule
+    Model & Trees (no graph) & GCN & GCN + BN & GCN + res. & GCN + res. + BN \\
+    \midrule
+    Test AP & 0.447 & 0.555 & 0.573 & 0.617 & \textbf{0.648} \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\textbf{Expected outcome.} We expect the recipe of \citet{luo2024classic} to transfer: classic GNNs with all three techniques should clearly beat the graph-free baselines on both datasets. We expect the residual connection to matter most on these datasets, because their node features are informative on their own and message passing without a residual path can wash them out. If a technique does not help, or trees with aggregated features close the gap, that marks a limit of the paper's conclusion on industrial data.
+
+\textbf{Timeline.} By the milestone (Nov 10): full ablation grid on both datasets with tuned hyperparameters. By the final report (Dec 10): split and depth studies, the graph transformer comparison, and a Colab notebook and blog post. \TODO{(Optional) one line on who does what.}
+
+% ---------------------------------------------------------------------
+% References 不计入 2 页. 新文献加进 references.bib 后用 \citep{key} 引用
+\bibliographystyle{plainnat}
+\bibliography{references}
+
+\end{document}

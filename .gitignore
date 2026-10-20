@@ -1,0 +1,15 @@
+# LaTeX build files (Overleaf compiles on its side)
+*.aux
+*.bbl
+*.blg
+*.log
+*.out
+*.fdb_latexmk
+*.fls
+*.synctex.gz
+*.pdf
+# data and checkpoints stay out of the repo
+data/
+*.zip
+*.pt
+.ipynb_checkpoints/
