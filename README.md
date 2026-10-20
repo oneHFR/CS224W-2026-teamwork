@@ -5,7 +5,8 @@ Do the training tricks from *Classic GNNs are Strong Baselines* (Luo et al., Neu
 | Folder | Content |
 |---|---|
 | `proposal/` | Proposal, NeurIPS 2022 style (`proposal.tex`) |
-| `milestone/`, `report/` | Added later, same layout |
+| `milestone/` | Milestone draft (due Nov 10), same style (`milestone.tex`) |
+| `report/` | Final Medium blog post draft (`blog-post.md`, due Dec 10); not LaTeX |
 | `code/` | Colab notebooks and scripts |
 
 Overleaf: this repo is synced via Overleaf's GitHub integration. Set the main document in Overleaf (Menu, Main document) to the deliverable you are working on, e.g. `proposal/proposal.tex`. Each deliverable folder is self-contained (its own `.sty` and `.bib`).

@@ -1,0 +1,130 @@
+% =====================================================================
+% CS224W Project Milestone (due Tue 2026-11-10) -- NeurIPS 2022 style
+%
+% Milestone 是 credit/no credit, 占项目分 6.67%. 课程说明里列的可交内容:
+%   代码: 数据处理 + 训练/评估  -> 交 Colab 链接 (code/ 里的 notebook)
+%   报告草稿: 问题/动机, 数据描述和处理, 模型设计和 metric
+% 只要能看出做了 "substantial work" 就给满分, 不要求全部都有.
+% 本稿结构 = proposal 的扩写 + 已有结果 + 剩余计划; 也是最终 blog 的底稿.
+% 所有 \TODO{...} 交之前清空.
+% =====================================================================
+
+\documentclass{article}
+
+\usepackage[preprint]{neurips_2022}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[hidelinks]{hyperref}
+\usepackage{url}
+\usepackage{booktabs}
+\usepackage{amsfonts,amsmath,amssymb}
+\usepackage{nicefrac}
+\usepackage{microtype}
+\usepackage{xcolor}
+\usepackage{graphicx}
+
+\makeatletter
+\renewcommand{\@noticestring}{CS224W: Machine Learning with Graphs, Stanford University, Autumn 2026. Course project milestone.}
+\makeatother
+
+\newcommand{\TODO}[1]{\textcolor{red}{[TODO: #1]}}
+
+\title{Are Classic GNNs Still Strong Baselines on Industrial Graphs?\\ Project Milestone}
+
+\author{%
+  \TODO{Member 1 Name} \\
+  SUNet ID: \texttt{\TODO{sunet1}} \\
+  \And
+  \TODO{Member 2 Name} \\
+  SUNet ID: \texttt{\TODO{sunet2}} \\
+  \And
+  \TODO{Member 3 Name} \\
+  SUNet ID: \texttt{\TODO{sunet3}} \\
+}
+
+\begin{document}
+
+\maketitle
+
+\noindent\textbf{Code.} Colab notebook: \TODO{share link (anyone with the link can view)}. Repository: \TODO{only if made public}.
+
+% ---------------------------------------------------------------------
+\section{Problem and Motivation}
+% 可直接沿用 proposal 第 1 节; 若 TA 对 proposal 有反馈, 在这里回应
+
+Online platforms routinely need to flag a small set of bad or sensitive users among many: fraudulent workers on a crowdsourcing platform, or creators of explicit content on a social network. These are node classification problems on interaction graphs, where a user's neighbors carry signal beyond the user's own tabular features. \citet{luo2024classic} recently argued that classic message-passing GNNs (GCN, GraphSAGE, GAT), equipped with residual connections, normalization and dropout, match or beat graph transformers on 17 of 18 academic benchmarks. We test whether this conclusion transfers to industrial graphs from GraphLand~\citep{bazhenov2025graphland}, where strong tabular baselines are hard to beat.
+
+\TODO{Respond to TA feedback on the proposal, if any.}
+
+% ---------------------------------------------------------------------
+\section{Dataset and Processing}
+
+We use \texttt{tolokers-2} (crowdsourcing workers; edge = worked on the same task; label = banned for fraud) and \texttt{artnet-exp} (art social network users; edge = subscription; label = creates explicit content) from GraphLand, loaded with PyG's \texttt{GraphLandDataset}. Both are binary with class imbalance, so the metric is average precision (AP); we also report ROC-AUC.
+
+\begin{table}[h]
+  \centering
+  \caption{Dataset statistics. Edges counted once per undirected pair.}
+  \label{tab:data}
+  \begin{tabular}{lrrrrr}
+    \toprule
+    Dataset & \#Nodes & \#Edges & Avg.\ degree & \#Raw features & Positive rate \\
+    \midrule
+    tolokers-2 & 11,758 & 519,000 & 88.3 & 16 & 21.8\% \\
+    artnet-exp & 50,405 & 280,348 & 11.1 & 75 & 10.0\% \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\textbf{Processing.} \TODO{Describe the feature preprocessing actually used: how numerical features are scaled, how categorical features are encoded, how NaNs in tolokers-2 are filled, and the resulting input dimension.} Splits: GraphLand's random split \texttt{RH} (50/25/25) for the main results and the temporal split \texttt{TH} for the distribution-shift study. \TODO{Add a degree-distribution figure for both graphs (it motivates the degree-bucket analysis).}
+
+% ---------------------------------------------------------------------
+\section{Model Design and Metrics}
+
+Each model is: a linear encoder of node features, then $L$ GNN blocks, then a linear classifier. A block is
+\begin{equation}
+  \mathbf{h}_v^{(l+1)} = \mathbf{h}_v^{(l)} + \mathrm{Dropout}\Big(\mathrm{ReLU}\big(\mathrm{Norm}(\mathrm{CONV}^{(l)}(\mathbf{h}_v^{(l)}, \{\mathbf{h}_u^{(l)}\}_{u \in N(v)}))\big)\Big),
+\end{equation}
+where CONV is GCNConv~\citep{kipf2017gcn}, SAGEConv~\citep{hamilton2017sage} or GATConv~\citep{velickovic2018gat}, Norm is BatchNorm~\citep{ioffe2015bn} or LayerNorm~\citep{ba2016layernorm}, and the residual term can be switched off. Baselines: an MLP with the same blocks (CONV replaced by a linear layer), gradient-boosted trees on raw features, LightGBM with neighborhood feature aggregation (NFA)~\citep{ke2017lightgbm,bazhenov2025graphland}, and the GPS graph transformer~\citep{rampasek2022gps}.
+
+\textbf{Training and selection.} Full-batch training with Adam and cross-entropy; early stopping and hyperparameter selection on validation AP; test AP reported as mean $\pm$ std over 5 seeds. \TODO{Search space for hidden size, depth, dropout, learning rate.}
+
+% ---------------------------------------------------------------------
+\section{Results So Far}
+
+\TODO{Replace with the tuned 5-seed results (mean $\pm$ std). The proposal had single-seed untuned numbers: residual + BN was best in 5 of 6 model--dataset pairs.}
+
+\begin{table}[h]
+  \centering
+  \small
+  \setlength{\tabcolsep}{4.5pt}
+  \caption{Test AP (\texttt{RH}, mean $\pm$ std over 5 seeds). \TODO{fill}}
+  \label{tab:main}
+  \begin{tabular}{l cccc c cccc}
+    \toprule
+     & \multicolumn{4}{c}{tolokers-2} & & \multicolumn{4}{c}{artnet-exp} \\
+    \cmidrule{2-5} \cmidrule{7-10}
+    Model & plain & + res. & + BN & + both & & plain & + res. & + BN & + both \\
+    \midrule
+    GCN       & -- & -- & -- & -- & & -- & -- & -- & -- \\
+    GraphSAGE & -- & -- & -- & -- & & -- & -- & -- & -- \\
+    GAT       & -- & -- & -- & -- & & -- & -- & -- & -- \\
+    \midrule
+    MLP (no graph)      & \multicolumn{4}{c}{--} & & \multicolumn{4}{c}{--} \\
+    GBDT (no graph)     & \multicolumn{4}{c}{--} & & \multicolumn{4}{c}{--} \\
+    LightGBM-NFA        & \multicolumn{4}{c}{--} & & \multicolumn{4}{c}{--} \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\TODO{Two or three sentences interpreting the table.}
+
+% ---------------------------------------------------------------------
+\section{Remaining Plan}
+
+Until the final report (Dec 10): (1) BatchNorm vs.\ LayerNorm; (2) depth 2/4/8 with and without residuals (over-smoothing); (3) temporal split \texttt{TH}; (4) the GPS comparison; (5) test AP by node-degree bucket; (6) Medium blog post and documented Colab. \TODO{Who does what.}
+
+\bibliographystyle{plainnat}
+\bibliography{references}
+
+\end{document}
