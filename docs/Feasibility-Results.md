@@ -25,3 +25,17 @@
 3. 加了 residual 的 GNN 全部超过两个不用图的对照组（MLP、只用原始特征的梯度提升树），说明图结构在这两个数据集上有用。但不加技巧的 GAT 在 artnet-exp 上（0.423）不如 MLP（0.440）。注意：GraphLand 论文里最强的树模型用了邻居聚合特征（LightGBM-NFA），我们这里还没做，正式实验应该补上。
 
 原始记录：`results/feasibility-results.jsonl`（每行一组实验）。
+
+## 改进方案快速验证（2026-10-20 晚，CPU）
+
+基准：GCN + residual + BN（hidden 64，3 层，lr 5e-3，最多 200 epoch），按 val AP 选 epoch。表中是 test AP，格式为 种子 0 / 种子 1。
+
+| 方案 | tolokers-2 | artnet-exp |
+|---|---|---|
+| 基准 | 0.635 / 0.634 | 0.483 / 0.489 |
+| (a) NFA 特征输入（邻居特征的 mean/max/min 拼接到原始特征） | 0.624 / 0.628 | 0.476 / — |
+| (b) C&S（默认参数） | 0.473 / 0.474 | 0.413 / — |
+| (b') C&S，在 val 上搜索 48 组 (α_correct, α_smooth, 层数) | 没有一组在 val 上超过基准 | 同左 |
+| **(c) stacking**：5 折 out-of-fold 的梯度提升树概率作为 1 维额外输入特征 | **0.637 / 0.635** | **0.513 / 0.496** |
+
+结论：只有 stacking 在两个数据集、两个种子上都不比基准差。它在 artnet-exp 上平均高 0.018（+0.030 / +0.007），在 tolokers-2 上基本持平（+0.002 / +0.001）。NFA 和 C&S 都没有用；C&S 假设邻居标签相似，这两张图不满足。正式实验要用 5 个种子并调参后再下结论。代码：`code/improve_nfa_cs.py`、`code/improve_stack_cs_tuned.py`。原始记录：`results/improvement-check.jsonl`。
