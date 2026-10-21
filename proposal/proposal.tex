@@ -35,14 +35,14 @@
 
 % 每位组员: 姓名 + SUNet ID (Stanford 邮箱 @ 前面那部分)
 \author{%
-  \TODO{Member 1 Name} \\
-  SUNet ID: \texttt{\TODO{sunet1}} \\
+  {Hongrui Wu} \\
+  SUNet ID: hongrui5 \\
   \And
   \TODO{Member 2 Name} \\
   SUNet ID: \texttt{\TODO{sunet2}} \\
   \And
-  \TODO{Member 3 Name} \\
-  SUNet ID: \texttt{\TODO{sunet3}} \\
+  {Shatong Zhu} \\
+  SUNet ID: \texttt{stzhu}} \\
 }
 
 \begin{document}
@@ -113,7 +113,7 @@ where Norm is batch normalization~\citep{ioffe2015bn} and the residual connectio
 
 \textbf{Ablations and analyses.} (1) Switching residual connections and normalization on and off for each backbone, and comparing BatchNorm with LayerNorm~\citep{ba2016layernorm}; (2) varying depth with and without residual connections, to see whether residuals counter over-smoothing (L5); (3) GraphLand's temporal split \texttt{TH}, to test robustness under distribution shift; (4) test AP by node-degree bucket, to see which nodes benefit from message passing; (5) the two proposed modifications against the original recipe under the same tuning budget.
 
-\textbf{Feasibility and compute.} We have verified that both datasets load in PyG and that the full pipeline trains end to end. Both graphs train full-batch in minutes on a free Colab T4 GPU, so the final Colab will run end to end for readers; for the larger sweeps, one team member has access to NVIDIA H200 GPUs.
+\textbf{Feasibility and compute.} We have verified that both datasets load in PyG and that the full pipeline trains end to end. Both graphs train full-batch in minutes on a free Colab T4 GPU, so the final Colab will run end to end for readers.
 
 % ---------------------------------------------------------------------
 % References 不计入 2 页. 新文献加进 references.bib 后用 \citep{key} 引用
