@@ -36,13 +36,13 @@
 % 每位组员: 姓名 + SUNet ID (Stanford 邮箱 @ 前面那部分)
 \author{%
   {Hongrui Wu} \\
-  SUNet ID: hongrui5 \\
+  SUNet ID: \texttt{hongrui5} \\
   \And
   \TODO{Member 2 Name} \\
   SUNet ID: \texttt{\TODO{sunet2}} \\
   \And
   {Shatong Zhu} \\
-  SUNet ID: \texttt{stzhu}} \\
+  SUNet ID: \texttt{stzhu} \\
 }
 
 \begin{document}
@@ -57,7 +57,7 @@ Many high-stakes problems on online platforms are node classification problems: 
 
 Which GNN to use is unsettled. Recent work proposes increasingly complex graph transformers, while \citet{luo2024classic} show that classic message-passing GNNs (GCN, GraphSAGE, GAT) equipped with three simple training techniques (residual connections, normalization and dropout) match or outperform these transformers on 17 of 18 standard benchmarks. Those benchmarks, however, are mostly academic graphs (citation networks, Wikipedia, co-purchase graphs). GraphLand~\citep{bazhenov2025graphland} recently released real industrial graphs with rich tabular node features, where graph-free gradient-boosted trees are known to be strong competitors.
 
-\textbf{Central question.} Does the finding of \citet{luo2024classic} transfer to industrial graphs it was never tested on? Concretely, we will (i) reproduce the classic-GNN recipe on two GraphLand datasets, (ii) ablate each technique to measure how much it contributes, (iii) compare against graph-free baselines and a graph transformer to see whether ``classic GNN + tricks'' is still the strongest simple choice, and (iv) test a lightweight, data-motivated modification of the recipe.
+\textbf{Central question.} Does the finding of \citet{luo2024classic} transfer to industrial graphs it was never tested on? Concretely, we will (i) reproduce the classic-GNN recipe on two GraphLand datasets, (ii) ablate each technique to measure how much it contributes, (iii) compare against graph-free baselines and a graph transformer to see whether ``classic GNN + tricks'' is still the strongest simple choice, and (iv) propose lightweight, data-motivated improvements to the recipe.
 
 % ---------------------------------------------------------------------
 \section{Dataset}
@@ -66,34 +66,16 @@ Which GNN to use is unsettled. Recent work proposes increasingly complex graph t
 We use two public datasets from GraphLand~\citep{bazhenov2025graphland}, both available in PyTorch Geometric as \texttt{GraphLandDataset} and released under an open license on Zenodo. Both are binary node classification tasks with class imbalance, and GraphLand's official metric for them is average precision (AP).
 
 \begin{itemize}
-  \item \textbf{tolokers-2}: nodes are workers on the Toloka crowdsourcing platform, and an edge connects two workers who worked on the same task. The target is whether a worker was banned in a project, i.e.\ fraud detection. Node features are 16 tabular attributes (12 numerical, 4 categorical) describing the worker's profile and performance.
-  \item \textbf{artnet-exp}: nodes are users of an art-sharing social network, and an edge is a subscription between two users (treated as undirected). The target is whether a user creates explicit content, i.e.\ content moderation. Node features are 75 attributes (48 numerical, 27 categorical) aggregating the user's activity.
+  \item \textbf{tolokers-2}: nodes are workers on the Toloka crowdsourcing platform, and an edge connects two workers who worked on the same task. The target is whether a worker was banned in a project, i.e.\ fraud detection. 11,758 nodes, 519,000 undirected edges (average degree 88.3), 21.8\% positive; 16 tabular node features (12 numerical, 4 categorical) on the worker's profile and performance.
+  \item \textbf{artnet-exp}: nodes are users of an art-sharing social network, and an edge is a subscription between two users (treated as undirected). The target is whether a user creates explicit content, i.e.\ content moderation. 50,405 nodes, 280,348 undirected edges (average degree 11.1), 10.0\% positive; 75 node features (48 numerical, 27 categorical) aggregating the user's activity.
 \end{itemize}
 
-\begin{table}[h]
-  \centering
-  \caption{Dataset statistics (computed from the released files).}
-  \label{tab:data}
-  \begin{tabular}{lrrrrl}
-    \toprule
-    Dataset & \#Nodes & \#Edges (undirected) & Avg.\ degree & Positive rate & Metric \\
-    \midrule
-    tolokers-2 & 11,758 & 519,000 & 88.3 & 21.8\% & AP \\
-    artnet-exp & 50,405 & 280,348 & 11.1 & 10.0\% & AP \\
-    \bottomrule
-  \end{tabular}
-\end{table}
-
-We use GraphLand's random split \texttt{RH} (50\%/25\%/25\% train/validation/test) as the main setting, which matches the transductive setting of \citet{luo2024classic}. tolokers-2 is small but dense, artnet-exp four times larger and sparse; both train full-batch on a free Colab GPU.
+We use GraphLand's random split \texttt{RH} (50\%/25\%/25\% train/validation/test) as the main setting, which matches the transductive setting of \citet{luo2024classic}. The two graphs differ deliberately (small and dense vs.\ larger and sparse), and both train full-batch on a free Colab GPU. If time permits, we will add the larger GraphLand graph hm-categories (46.5K nodes, 10.7M edges, 21-class) to test the recipe at scale.
 
 % ---------------------------------------------------------------------
 \section{Graph ML Methods}
 
-\textbf{Backbones.} We use the three classic GNNs studied by \citet{luo2024classic}: GCN~\citep{kipf2017gcn}, GraphSAGE~\citep{hamilton2017sage} and GAT~\citep{velickovic2018gat}. Each layer computes a message-passing update $\tilde{\mathbf{h}}_v^{(l+1)} = \mathrm{CONV}^{(l)}\big(\mathbf{h}^{(l)}_v, \{\mathbf{h}^{(l)}_u : u \in N(v)\}\big)$. For GCN, for example,
-\begin{equation}
-  \mathrm{CONV}^{(l)} = \mathbf{W}^{(l)} \sum_{u \in N(v)\cup\{v\}} \frac{\mathbf{h}_u^{(l)}}{\sqrt{(|N(u)|+1)(|N(v)|+1)}},
-\end{equation}
-GraphSAGE combines $\mathbf{h}_v^{(l)}$ with the mean of its neighbors' embeddings through separate weight matrices, and GAT replaces the fixed weights with learned attention coefficients over neighbors.
+\textbf{Backbones.} We use the three classic GNNs studied by \citet{luo2024classic}: GCN~\citep{kipf2017gcn}, GraphSAGE~\citep{hamilton2017sage} and GAT~\citep{velickovic2018gat}. Each layer computes a message-passing update $\tilde{\mathbf{h}}_v^{(l+1)} = \mathrm{CONV}^{(l)}\big(\mathbf{h}^{(l)}_v, \{\mathbf{h}^{(l)}_u : u \in N(v)\}\big)$. GCN averages neighbor embeddings with symmetric degree normalization, GraphSAGE combines $\mathbf{h}_v^{(l)}$ with the mean of its neighbors' embeddings through separate weight matrices, and GAT replaces the fixed weights with learned attention coefficients over neighbors.
 
 \textbf{The three techniques.} Following \citet{luo2024classic}, each layer wraps the convolution with normalization, dropout and a residual connection:
 \begin{equation}
@@ -103,7 +85,7 @@ where Norm is batch normalization~\citep{ioffe2015bn} and the residual connectio
 
 \textbf{Baselines.} (1) An MLP with the same residual/normalization blocks but no message passing, which isolates the value of the graph; (2) gradient-boosted trees~\citep{ke2017lightgbm} on the raw node features, the standard strong baseline on tabular data, and LightGBM-NFA, which adds neighborhood feature aggregation (mean/max/min of 1-hop neighbor features) and is GraphLand's strongest graph-aware non-GNN baseline~\citep{bazhenov2025graphland}; (3) a graph transformer, GPS~\citep{rampasek2022gps}, the type of model \citet{luo2024classic} compared against (L8). All models are implemented with PyTorch Geometric~\citep{fey2019pyg}.
 
-\textbf{Proposed modification.} On top of the recipe we will test two lightweight changes motivated by these graphs, and report honestly whether they help. (a) A \emph{node-adaptive gated residual}: the fixed skip connection becomes $\mathbf{h}_v^{(l+1)} = \mathbf{h}_v^{(l)} + \mathbf{g}_v \odot \mathbf{z}_v^{(l)}$ with $\mathbf{g}_v = \sigma(\mathbf{W}_g[\mathbf{h}_v^{(l)} \Vert \mathbf{z}_v^{(l)}])$, where $\mathbf{z}_v^{(l)}$ is the normalized, activated message-passing output, so each node learns how much neighbor information to take in. This targets the large degree heterogeneity of the two graphs (average degree 88 vs.\ 11). (b) \emph{Neighbor-aggregated input features}: the NFA statistics used by GraphLand's strongest tree baseline are fed to the GNN as extra input features, combining the strengths of the two model families.
+\textbf{Proposed improvements.} Beyond reproducing the recipe, we aim to improve on it with lightweight changes motivated by these graphs. (a) A \emph{node-adaptive gated residual}: the fixed skip connection becomes $\mathbf{h}_v^{(l+1)} = \mathbf{h}_v^{(l)} + \mathbf{g}_v \odot \mathbf{z}_v^{(l)}$ with $\mathbf{g}_v = \sigma(\mathbf{W}_g[\mathbf{h}_v^{(l)} \Vert \mathbf{z}_v^{(l)}])$, where $\mathbf{z}_v^{(l)}$ is the normalized, activated message-passing output, so each node learns how much neighbor information to take in; this targets the large degree heterogeneity (average degree 88 vs.\ 11). (b) \emph{Neighbor-aggregated input features}: the NFA statistics behind GraphLand's strongest tree baseline are fed to the GNN as extra inputs, combining the strengths of both model families. (c) \emph{Correct \& Smooth}~\citep{huang2021cs}, a cheap post-processing step that propagates residual errors and predictions over the graph, applied on top of the best GNN.
 
 % ---------------------------------------------------------------------
 \section{Experimental Plan}
@@ -111,9 +93,9 @@ where Norm is batch normalization~\citep{ioffe2015bn} and the residual connectio
 
 \textbf{Main comparison.} On both datasets we will compare GCN, GraphSAGE and GAT with the three techniques against the MLP, the two tree baselines and GPS, tuning hidden size, depth and dropout on the validation set and reporting test AP (and ROC-AUC) as mean $\pm$ std over 5 random seeds. We will also check our numbers against those reported in GraphLand.
 
-\textbf{Ablations and analyses.} (1) Switching residual connections and normalization on and off for each backbone, and comparing BatchNorm with LayerNorm~\citep{ba2016layernorm}; (2) varying depth with and without residual connections, to see whether residuals counter over-smoothing (L5); (3) GraphLand's temporal split \texttt{TH}, to test robustness under distribution shift; (4) test AP by node-degree bucket, to see which nodes benefit from message passing; (5) the two proposed modifications against the original recipe under the same tuning budget.
+\textbf{Ablations and analyses.} (1) Switching residual connections and normalization on and off for each backbone, and comparing BatchNorm with LayerNorm~\citep{ba2016layernorm}; (2) varying depth with and without residual connections, to see whether residuals counter over-smoothing (L5); (3) GraphLand's temporal split \texttt{TH}, to test robustness under distribution shift; (4) test AP by node-degree bucket, to see which nodes benefit from message passing; (5) the proposed improvements against the original recipe under the same tuning budget.
 
-\textbf{Feasibility and compute.} We have verified that both datasets load in PyG and that the full pipeline trains end to end. Both graphs train full-batch in minutes on a free Colab T4 GPU, so the final Colab will run end to end for readers.
+We have verified that both datasets load in PyG and that the pipeline trains end to end on a free Colab T4 GPU.
 
 % ---------------------------------------------------------------------
 % References 不计入 2 页. 新文献加进 references.bib 后用 \citep{key} 引用
