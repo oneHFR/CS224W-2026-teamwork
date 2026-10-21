@@ -31,6 +31,10 @@
 % 占位符, 交稿前删光
 \newcommand{\TODO}[1]{\textcolor{red}{[TODO: #1]}}
 
+% 初步结果 (Table 2 和那段文字) 的开关: \showprelimtrue = 显示, \showprelimfalse = 隐藏
+\newif\ifshowprelim
+\showprelimtrue
+
 \title{Are Classic GNNs Still Strong Baselines on Industrial Graphs?\\ Revisiting Luo et al.\ on GraphLand}
 
 % 每位组员: 姓名 + SUNet ID (Stanford 邮箱 @ 前面那部分)
@@ -57,7 +61,7 @@ Many high-stakes problems on online platforms are node classification problems: 
 
 Which GNN to use is unsettled. Recent work proposes increasingly complex graph transformers, while \citet{luo2024classic} show that classic message-passing GNNs (GCN, GraphSAGE, GAT) equipped with three simple training techniques (residual connections, normalization and dropout) match or outperform these transformers on 17 of 18 standard benchmarks. Those benchmarks, however, are mostly academic graphs (citation networks, Wikipedia, co-purchase graphs). GraphLand~\citep{bazhenov2025graphland} recently released real industrial graphs with rich tabular node features, where graph-free gradient-boosted trees are known to be strong competitors.
 
-\textbf{Central question.} Does the finding of \citet{luo2024classic} transfer to industrial graphs it was never tested on? Concretely, we will (i) reproduce the classic-GNN recipe on two GraphLand datasets, (ii) ablate each technique to measure how much it contributes, and (iii) compare against graph-free baselines and a graph transformer to see whether ``classic GNN + tricks'' is still the strongest simple choice.
+\textbf{Central question.} Does the finding of \citet{luo2024classic} transfer to industrial graphs it was never tested on? Concretely, we will (i) reproduce the classic-GNN recipe on two GraphLand datasets, (ii) ablate each technique to measure how much it contributes, (iii) compare against graph-free baselines and a graph transformer to see whether ``classic GNN + tricks'' is still the strongest simple choice, and (iv) test a lightweight, data-motivated modification of the recipe.
 
 % ---------------------------------------------------------------------
 \section{Dataset}
@@ -103,6 +107,8 @@ where Norm is batch normalization~\citep{ioffe2015bn} and the residual connectio
 
 \textbf{Baselines.} (1) An MLP with the same residual/normalization blocks but no message passing, which isolates the value of the graph; (2) gradient-boosted trees~\citep{ke2017lightgbm} on the raw node features, the standard strong baseline on tabular data, and LightGBM-NFA, which adds neighborhood feature aggregation (mean/max/min of 1-hop neighbor features) and is GraphLand's strongest graph-aware non-GNN baseline~\citep{bazhenov2025graphland}; (3) a graph transformer, GPS~\citep{rampasek2022gps}, the type of model \citet{luo2024classic} compared against (L8). All models are implemented with PyTorch Geometric~\citep{fey2019pyg}.
 
+\textbf{Proposed modification.} On top of the recipe we will test two lightweight changes motivated by these graphs, and report honestly whether they help. (a) A \emph{node-adaptive gated residual}: the fixed skip connection becomes $\mathbf{h}_v^{(l+1)} = \mathbf{h}_v^{(l)} + \mathbf{g}_v \odot \mathbf{z}_v^{(l)}$ with $\mathbf{g}_v = \sigma(\mathbf{W}_g[\mathbf{h}_v^{(l)} \Vert \mathbf{z}_v^{(l)}])$, where $\mathbf{z}_v^{(l)}$ is the normalized, activated message-passing output, so each node learns how much neighbor information to take in. This targets the large degree heterogeneity of the two graphs (average degree 88 vs.\ 11). (b) \emph{Neighbor-aggregated input features}: the NFA statistics used by GraphLand's strongest tree baseline are fed to the GNN as extra input features, combining the strengths of the two model families.
+
 % ---------------------------------------------------------------------
 \section{Experimental Plan}
 
@@ -110,6 +116,7 @@ where Norm is batch normalization~\citep{ioffe2015bn} and the residual connectio
 
 \textbf{Ablations.} (1) The full $2 \times 2$ grid over residual on/off and normalization on/off for each backbone, plus a dropout sweep; (2) BatchNorm vs.\ LayerNorm~\citep{ba2016layernorm}, since \citet{luo2024classic} found the best normalization to be dataset-dependent; (3) depth of 2, 4 and 8 layers with and without residual connections, to test whether residuals counter over-smoothing (L5) in classic GNNs; (4) GraphLand's temporal split \texttt{TH}, to test whether the conclusions hold under distribution shift; (5) an error analysis of test AP by node-degree bucket, to see which nodes benefit from message passing.
 
+\ifshowprelim
 \textbf{Preliminary results.} We already ran the full $2\times2$ grid with untuned hyperparameters (Table~\ref{tab:prelim}). Three observations support the plan: (i) residual + BN together is the best configuration in 5 of 6 model--dataset pairs, the exception being GraphSAGE on tolokers-2, which stays flat at 0.58--0.61; (ii) on its own, the residual connection helps more than BN in 5 of 6 pairs, and BN alone even hurts GAT on tolokers-2; (iii) every GNN with a residual connection beats both graph-free baselines, while plain GAT on artnet-exp falls below the MLP.
 
 \begin{table}[h]
@@ -133,10 +140,13 @@ where Norm is batch normalization~\citep{ioffe2015bn} and the residual connectio
     \bottomrule
   \end{tabular}
 \end{table}
+\fi
 
-\textbf{Expected outcome.} With tuning and multiple seeds, we expect the recipe of \citet{luo2024classic} to largely transfer, with the residual connection as the most important technique: the node features of these graphs are informative on their own, and message passing without a residual path can wash them out. The interesting open questions are where it does not transfer (GraphSAGE, which already keeps a separate self-embedding, and BN on GAT), and whether trees with neighbor-aggregated features close the gap. Either outcome marks how far the paper's conclusion extends to industrial data.
+\textbf{Expected outcome.} With tuning and multiple seeds, we expect the recipe of \citet{luo2024classic} to largely transfer, with the residual connection as the most important technique: the node features of these graphs are informative on their own, and message passing without a residual path can wash them out. The interesting open questions are where it does not transfer (e.g.\ for GraphSAGE, which already keeps a separate self-embedding), whether trees with neighbor-aggregated features close the gap, and whether our modification helps beyond the original recipe. Either outcome marks how far the paper's conclusion extends to industrial data.
 
-\textbf{Timeline.} By the milestone (Nov 10): the tuned $2\times2$ grid with 5 seeds on both datasets, plus LightGBM-NFA. By the final report (Dec 10): normalization, depth and temporal-split studies, GPS, the degree analysis, and the Colab notebook and blog post. \TODO{(Optional) one line on who does what.}
+\textbf{Compute.} Both graphs train full-batch in minutes on a free Colab T4 GPU, so the final Colab will run end to end for readers. For the larger sweeps (5 seeds, depth and hyperparameter grids, GPS), one team member has access to NVIDIA H200 GPUs.
+
+\textbf{Timeline.} By the milestone (Nov 10): the tuned $2\times2$ grid with 5 seeds on both datasets, plus LightGBM-NFA and a first version of the gated residual. By the final report (Dec 10): normalization, depth and temporal-split studies, GPS, the full evaluation of both modifications, the degree analysis, and the Colab notebook and blog post. \TODO{(Optional) one line on who does what.}
 
 % ---------------------------------------------------------------------
 % References 不计入 2 页. 新文献加进 references.bib 后用 \citep{key} 引用
