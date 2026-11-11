@@ -72,9 +72,9 @@ Each model is a linear input layer, $L$ GNN layers and a linear output layer. On
 \begin{equation}
   \mathbf{h}_v^{(l+1)} = \mathbf{h}_v^{(l)} + \mathrm{Dropout}\Big(\mathrm{ReLU}\big(\mathrm{BN}(\mathrm{CONV}(\mathbf{h}_v^{(l)}, \{\mathbf{h}_u^{(l)}\}_{u \in N(v)}))\big)\Big),
 \end{equation}
-where CONV is GCN~\citep{kipf2017gcn}, GraphSAGE~\citep{hamilton2017sage} or GAT~\citep{velickovic2018gat}, the first term is the residual~\citep{he2016resnet} and BN is BatchNorm~\citep{ioffe2015bn}; the ablation turns each on or off. Baselines without the graph: an MLP and gradient-boosted trees~\citep{ke2017lightgbm}.
+where CONV is GCN~\citep{kipf2017gcn}, GraphSAGE~\citep{hamilton2017sage} or GAT~\citep{velickovic2018gat}, the first term is the residual~\citep{he2016resnet} and BN is BatchNorm~\citep{ioffe2015bn}; the ablation turns each on or off. Baselines: an MLP and LightGBM~\citep{ke2017lightgbm} (no graph), and LightGBM-NFA, which adds the mean/max/min of neighbor features.
 
-\textbf{Training.} Adam (lr $5\times10^{-3}$), hidden 64, 3 layers, dropout 0.5, up to 200 epochs; test AP at the best validation epoch. No tuning yet.
+\textbf{Training.} Adam (lr $5\times10^{-3}$), hidden 64, 3 layers, dropout 0.5, up to 300 epochs, 5 seeds, Colab T4 GPU; test AP at the best validation epoch. No tuning yet.
 
 % ---------------------------------------------------------------------
 \section{Results So Far}
@@ -82,31 +82,33 @@ where CONV is GCN~\citep{kipf2017gcn}, GraphSAGE~\citep{hamilton2017sage} or GAT
 \begin{table}[h]
   \centering
   \small
-  \setlength{\tabcolsep}{4.5pt}
-  \caption{Test AP (one seed, no tuning). Best in each row in bold.}
+  \setlength{\tabcolsep}{2.5pt}
+  \caption{Test AP, mean $\pm$ std over 5 seeds (no tuning). Best in each row in bold.}
   \label{tab:ablation}
+  \resizebox{\linewidth}{!}{%
   \begin{tabular}{l cccc c cccc}
     \toprule
      & \multicolumn{4}{c}{tolokers-2} & & \multicolumn{4}{c}{artnet-exp} \\
     \cmidrule{2-5} \cmidrule{7-10}
     Model & plain & + res. & + BN & + both & & plain & + res. & + BN & + both \\
     \midrule
-    GCN       & 0.555 & 0.617 & 0.573 & \textbf{0.648} & & 0.447 & 0.473 & 0.455 & \textbf{0.488} \\
-    GraphSAGE & 0.591 & 0.584 & \textbf{0.607} & 0.605 & & 0.467 & 0.493 & 0.478 & \textbf{0.501} \\
-    GAT       & 0.557 & 0.616 & 0.521 & \textbf{0.634} & & 0.423 & 0.486 & 0.434 & \textbf{0.502} \\
+    GCN       & 0.569{\scriptsize$\pm$.004} & 0.622{\scriptsize$\pm$.005} & 0.569{\scriptsize$\pm$.002} & \textbf{0.643}{\scriptsize$\pm$.005} & & 0.450{\scriptsize$\pm$.004} & 0.484{\scriptsize$\pm$.003} & 0.462{\scriptsize$\pm$.003} & \textbf{0.496}{\scriptsize$\pm$.002} \\
+    GraphSAGE & 0.590{\scriptsize$\pm$.021} & 0.588{\scriptsize$\pm$.008} & 0.599{\scriptsize$\pm$.004} & \textbf{0.605}{\scriptsize$\pm$.004} & & 0.471{\scriptsize$\pm$.007} & 0.488{\scriptsize$\pm$.005} & 0.491{\scriptsize$\pm$.008} & \textbf{0.497}{\scriptsize$\pm$.003} \\
+    GAT       & 0.548{\scriptsize$\pm$.014} & 0.619{\scriptsize$\pm$.011} & 0.559{\scriptsize$\pm$.005} & \textbf{0.638}{\scriptsize$\pm$.005} & & 0.431{\scriptsize$\pm$.003} & 0.497{\scriptsize$\pm$.007} & 0.444{\scriptsize$\pm$.005} & \textbf{0.506}{\scriptsize$\pm$.004} \\
     \midrule
-    MLP (no graph, res.\ + BN) & \multicolumn{4}{c}{0.477} & & \multicolumn{4}{c}{0.440} \\
-    Trees (no graph) & \multicolumn{4}{c}{0.447} & & \multicolumn{4}{c}{0.434} \\
+    MLP (no graph) & \multicolumn{4}{c}{0.478} & & \multicolumn{4}{c}{0.439} \\
+    LightGBM (no graph) & \multicolumn{4}{c}{0.481{\scriptsize$\pm$.001}} & & \multicolumn{4}{c}{0.446{\scriptsize$\pm$.002}} \\
+    LightGBM-NFA & \multicolumn{4}{c}{0.615{\scriptsize$\pm$.004}} & & \multicolumn{4}{c}{0.478{\scriptsize$\pm$.003}} \\
     \bottomrule
-  \end{tabular}
+  \end{tabular}}
 \end{table}
 
-\textbf{Findings.} Residual + BN is best in 5 of 6 cases; the residual helps more than BN; every GNN with a residual beats both no-graph baselines.
+\textbf{Findings.} Residual + BN is best in all 6 cases, and the residual alone helps more than BN alone except for GraphSAGE. Every GNN with a residual beats the no-graph baselines. LightGBM-NFA is strong on tolokers-2, but GCN and GAT with both tricks still beat it.
 
 \begin{table}[h]
   \centering
   \small
-  \caption{Improvement ideas on top of GCN + residual + BN. Test AP for seed 0 / seed 1.}
+  \caption{Improvement ideas on top of GCN + residual + BN. Test AP for seed 0 / seed 1 (early CPU runs, 200 epochs).}
   \label{tab:improve}
   \begin{tabular}{lcc}
     \toprule
@@ -125,7 +127,7 @@ where CONV is GCN~\citep{kipf2017gcn}, GraphSAGE~\citep{hamilton2017sage} or GAT
 % ---------------------------------------------------------------------
 \section{Remaining Plan}
 
-5 seeds and equal tuning for all models; LightGBM-NFA baseline; BatchNorm vs.\ LayerNorm~\citep{ba2016layernorm}; depth 2/4/8; the time split \texttt{TH}; the GPS transformer~\citep{rampasek2022gps}; the Medium blog post.
+Equal tuning for all models; stacking with 5 seeds; BatchNorm vs.\ LayerNorm~\citep{ba2016layernorm}; depth 2/4/8; the time split \texttt{TH}; the GPS transformer~\citep{rampasek2022gps}; the Medium blog post.
 
 \bibliographystyle{plainnat}
 \bibliography{references}
