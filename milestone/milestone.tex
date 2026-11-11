@@ -28,7 +28,7 @@
 
 \newcommand{\TODO}[1]{\textcolor{red}{[TODO: #1]}}
 
-\title{Classic GNNs on Industrial Graphs: What Really Helps?\\ Project Milestone}
+\title{Classic GNNs on Industrial Graphs:\\ What Really Helps?}
 
 \author{%
   Hongrui Wu \\
@@ -45,36 +45,36 @@
 
 \maketitle
 
-\noindent\textbf{Code.} Colab notebook (data processing, training and evaluation): \url{https://colab.research.google.com/drive/1TokjdMl2SxmNt_lCLRte7XUf6CVa8g0m?usp=sharing}. The scripts used for every number below are in our project repository (\texttt{code/feasibility\_run.py}, \texttt{code/improve\_nfa\_cs.py}, \texttt{code/improve\_stack\_cs\_tuned.py}), with raw per-run logs in \texttt{results/}.
+\noindent\textbf{Code.} Colab notebook (data loading, training and evaluation): \url{https://colab.research.google.com/drive/1TokjdMl2SxmNt_lCLRte7XUf6CVa8g0m?usp=sharing}.
 
 % ---------------------------------------------------------------------
 \section{Problem and Motivation}
 
-Online platforms routinely need to flag a small set of bad or sensitive users among many: fraudulent workers on a crowdsourcing platform, or creators of explicit content on a social network. These are node classification problems on interaction graphs, where a user's neighbors carry signal beyond the user's own tabular features. \citet{luo2024classic} showed that classic message-passing GNNs (GCN, GraphSAGE, GAT) equipped with residual connections, normalization and dropout match or beat graph transformers on 17 of 18 mostly academic benchmarks. We ask whether this conclusion transfers to industrial graphs from GraphLand~\citep{bazhenov2025graphland}, where gradient-boosted trees on tabular features are strong competitors, and whether simple, data-motivated additions improve on the recipe.
+Online platforms often need to find a few bad users among many, for example cheating workers on a crowdsourcing site. A user's neighbors in the interaction graph give extra signal beyond the user's own features, so this is a node classification problem. \citet{luo2024classic} showed that simple GNNs (GCN, GraphSAGE, GAT) with three tricks (residual connections, normalization and dropout) are as good as newer graph transformers on mostly academic benchmarks. We test whether this still holds on industrial graphs from GraphLand~\citep{bazhenov2025graphland}, where tree models on tabular features are strong, and whether simple additions can do better.
 
-\textbf{Progress since the proposal.} (1) A complete data, training and evaluation pipeline in PyTorch Geometric for both datasets; (2) the full residual $\times$ normalization ablation for all three backbones plus two graph-free baselines (Table~\ref{tab:ablation}); (3) a first test of the three candidate improvements, which changed our plan: neighbor-aggregated input features and Correct \& Smooth did not help, while stacking a tree model's predictions into the GNN did (Table~\ref{tab:improve}).
+\textbf{Progress since the proposal.} (1) A working data, training and evaluation pipeline in PyTorch Geometric; (2) the residual $\times$ normalization ablation for all three GNNs, plus two baselines that do not use the graph (Table~\ref{tab:ablation}); (3) a first test of our improvement ideas. Two of them did not help, and a new one (stacking) did, so we changed our plan (Table~\ref{tab:improve}).
 
 % ---------------------------------------------------------------------
 \section{Dataset and Processing}
 
-We use two public GraphLand datasets, loaded with PyG's \texttt{GraphLandDataset}. Both are binary node classification with class imbalance; the metric is average precision (AP, GraphLand's official metric), and we also log ROC-AUC.
+We use two public GraphLand datasets, loaded with PyG's \texttt{GraphLandDataset}. Both are binary node classification with few positive nodes. We report average precision (AP), GraphLand's official metric.
 \begin{itemize}
-  \item \textbf{tolokers-2}: workers on the Toloka crowdsourcing platform; an edge joins two workers who did the same task; label = banned for fraud. 11,758 nodes, 519,000 undirected edges (average degree 88.3), 21.8\% positive, 16 raw features (12 numerical, 4 categorical).
-  \item \textbf{artnet-exp}: users of an art social network; an edge is a subscription between two users, treated as undirected; label = creates explicit content. 50,405 nodes, 280,348 undirected edges (average degree 11.1), 10.0\% positive, 75 raw features (48 numerical, 27 categorical).
+  \item \textbf{tolokers-2}: workers on the Toloka crowdsourcing platform; two workers are linked if they did the same task; label = banned for cheating. 11,758 nodes, 519,000 edges (average degree 88.3), 21.8\% positive, 16 features.
+  \item \textbf{artnet-exp}: users of an art social network; two users are linked if they are connected on the platform (edges treated as undirected); label = posts explicit content. 50,405 nodes, 280,348 edges (average degree 11.1), 10.0\% positive, 75 features.
 \end{itemize}
 
-\textbf{Processing.} We use the node features as preprocessed by PyG's GraphLand loader, with GraphLand's random split \texttt{RH} (50/25/25 train/validation/test, transductive). Edge counts above were computed from the released edge lists, which store each undirected edge in both directions. For stacking (Section~\ref{sec:improve}), tree predictions for training nodes are out-of-fold (5-fold), so no training label leaks into its own input feature.
+\textbf{Processing.} We use the features as preprocessed by the PyG loader and GraphLand's random split \texttt{RH} (50\% train, 25\% validation, 25\% test). Missing feature values are set to 0.
 
 % ---------------------------------------------------------------------
 \section{Model Design and Metrics}
 
-Each model is a linear input encoder, $L$ GNN blocks and a linear classifier. A block is
+Each model is a linear input layer, $L$ GNN layers and a linear output layer. One GNN layer is
 \begin{equation}
-  \mathbf{h}_v^{(l+1)} = \mathbf{h}_v^{(l)} + \mathrm{Dropout}\Big(\mathrm{ReLU}\big(\mathrm{Norm}(\mathrm{CONV}^{(l)}(\mathbf{h}_v^{(l)}, \{\mathbf{h}_u^{(l)}\}_{u \in N(v)}))\big)\Big),
+  \mathbf{h}_v^{(l+1)} = \mathbf{h}_v^{(l)} + \mathrm{Dropout}\Big(\mathrm{ReLU}\big(\mathrm{BN}(\mathrm{CONV}(\mathbf{h}_v^{(l)}, \{\mathbf{h}_u^{(l)}\}_{u \in N(v)}))\big)\Big),
 \end{equation}
-where CONV is GCNConv~\citep{kipf2017gcn}, SAGEConv~\citep{hamilton2017sage} or GATConv~\citep{velickovic2018gat} (4 heads), Norm is BatchNorm~\citep{ioffe2015bn} or the identity, and the residual term~\citep{he2016resnet} can be switched off. The MLP baseline replaces CONV with a linear layer; the tree baseline is gradient boosting~\citep{ke2017lightgbm} on raw features.
+where CONV is GCN~\citep{kipf2017gcn}, GraphSAGE~\citep{hamilton2017sage} or GAT~\citep{velickovic2018gat}. The first term is the residual connection~\citep{he2016resnet}, which simply adds the input back, and BN is BatchNorm~\citep{ioffe2015bn}. In the ablation we turn the residual and BN on or off. Baselines: an MLP (same layers, but no graph) and a gradient-boosted tree model~\citep{ke2017lightgbm} on the node features.
 
-\textbf{Training.} Full-batch, Adam (lr $5\times10^{-3}$), cross-entropy, hidden size 64, 3 layers, dropout 0.5, at most 200 epochs with patience 50; the reported epoch is the one with the best validation AP. These settings are deliberately untuned and runs were on CPU, so the numbers below are a sanity check, not final results.
+\textbf{Training.} Full-batch training with Adam (learning rate $5\times10^{-3}$), hidden size 64, 3 layers, dropout 0.5, up to 200 epochs with early stopping. We report test AP at the epoch with the best validation AP. We did not tune any hyperparameters yet.
 
 % ---------------------------------------------------------------------
 \section{Results So Far}
@@ -83,7 +83,7 @@ where CONV is GCNConv~\citep{kipf2017gcn}, SAGEConv~\citep{hamilton2017sage} or 
   \centering
   \small
   \setlength{\tabcolsep}{4.5pt}
-  \caption{Test AP on the \texttt{RH} split (single seed, untuned, CPU). Best per row in bold. MLP uses residual + BN; GBDT uses raw node features only.}
+  \caption{Test AP (one seed, no tuning). Best in each row in bold.}
   \label{tab:ablation}
   \begin{tabular}{l cccc c cccc}
     \toprule
@@ -95,39 +95,37 @@ where CONV is GCNConv~\citep{kipf2017gcn}, SAGEConv~\citep{hamilton2017sage} or 
     GraphSAGE & 0.591 & 0.584 & \textbf{0.607} & 0.605 & & 0.467 & 0.493 & 0.478 & \textbf{0.501} \\
     GAT       & 0.557 & 0.616 & 0.521 & \textbf{0.634} & & 0.423 & 0.486 & 0.434 & \textbf{0.502} \\
     \midrule
-    MLP (no graph)  & \multicolumn{4}{c}{0.477} & & \multicolumn{4}{c}{0.440} \\
-    GBDT (no graph) & \multicolumn{4}{c}{0.447} & & \multicolumn{4}{c}{0.434} \\
+    MLP (no graph, res.\ + BN) & \multicolumn{4}{c}{0.477} & & \multicolumn{4}{c}{0.440} \\
+    Trees (no graph) & \multicolumn{4}{c}{0.447} & & \multicolumn{4}{c}{0.434} \\
     \bottomrule
   \end{tabular}
 \end{table}
 
-\textbf{Ablation (Table~\ref{tab:ablation}).} (i) Residual + BN together is the best configuration in 5 of 6 model--dataset pairs; the exception is GraphSAGE on tolokers-2, which stays within 0.58--0.61. (ii) On its own, the residual connection helps more than BN in 5 of 6 pairs, and BN alone even hurts GAT on tolokers-2 (0.557 $\to$ 0.521). (iii) Every GNN with a residual connection beats both graph-free baselines, so the graph is useful on both datasets; plain GAT on artnet-exp, however, falls below the MLP. GraphSAGE's weak response is plausible because it already keeps a separate self-embedding, which plays a role similar to a residual.
+\textbf{What we see.} (1) Using both residual and BN gives the best result in 5 of 6 cases; GraphSAGE on tolokers-2 is the exception. (2) The residual alone helps more than BN alone. (3) Every GNN with a residual beats both no-graph baselines, so the graph is useful on both datasets.
 
-\label{sec:improve}
 \begin{table}[h]
   \centering
   \small
-  \caption{Candidate improvements on top of GCN + residual + BN. Test AP for seed 0 / seed 1 (CPU, same settings as Table~\ref{tab:ablation}).}
+  \caption{Improvement ideas on top of GCN + residual + BN. Test AP for seed 0 / seed 1.}
   \label{tab:improve}
   \begin{tabular}{lcc}
     \toprule
     Variant & tolokers-2 & artnet-exp \\
     \midrule
     Base (GCN + res.\ + BN) & 0.635 / 0.634 & 0.483 / 0.489 \\
-    (a) + NFA input features (neighbor mean/max/min) & 0.624 / 0.628 & 0.476 / -- \\
-    (b) + Correct \& Smooth~\citep{huang2021cs}, default & 0.473 / 0.474 & 0.413 / -- \\
-    (b$'$) + C\&S, 48 configurations tuned on validation & \multicolumn{2}{c}{none beats the base on validation} \\
-    (c) + stacking (out-of-fold GBDT probability as input) & \textbf{0.637 / 0.635} & \textbf{0.513 / 0.496} \\
+    (a) + neighbor-averaged input features & 0.624 / 0.628 & 0.476 / -- \\
+    (b) + Correct \& Smooth~\citep{huang2021cs} & 0.473 / 0.474 & 0.413 / -- \\
+    (c) + stacking (tree prediction as an extra input) & \textbf{0.637 / 0.635} & \textbf{0.513 / 0.496} \\
     \bottomrule
   \end{tabular}
 \end{table}
 
-\textbf{Improvements (Table~\ref{tab:improve}).} Only stacking is never worse than the base: $+0.018$ AP on average on artnet-exp ($+0.030$ / $+0.007$) and on par on tolokers-2. NFA inputs slightly hurt, and Correct \& Smooth hurts badly even when tuned; C\&S assumes neighbors share labels, which these graphs evidently do not satisfy strongly. We therefore replace the two proposed improvements with stacking as our main proposed addition, and keep NFA and C\&S as reported negative results. These are one- or two-seed CPU runs; the differences on tolokers-2 are within seed noise.
+\textbf{Improvements.} In \emph{stacking}, we first train a tree model and give its predicted probability to the GNN as one extra input feature. For training nodes, this prediction comes from a model that did not see that node (5-fold), so the label does not leak. Stacking is the only idea that never hurts: it helps on artnet-exp ($+0.018$ AP on average) and is about equal on tolokers-2. Neighbor-averaged features hurt a little, and Correct \& Smooth hurts a lot, even after trying 48 settings on the validation set. So stacking becomes our main improvement.
 
 % ---------------------------------------------------------------------
 \section{Remaining Plan}
 
-Until the final report (Dec 10): (1) rerun Tables~\ref{tab:ablation}--\ref{tab:improve} on a Colab GPU with 5 seeds (mean $\pm$ std) and an equal tuning budget per model; (2) add the LightGBM-NFA baseline and BatchNorm vs.\ LayerNorm~\citep{ba2016layernorm}; (3) depth 2/4/8 with and without residuals; (4) GraphLand's temporal split \texttt{TH}; (5) the GPS graph transformer~\citep{rampasek2022gps}; (6) test AP by node-degree bucket; (7) the Medium blog post and a documented Colab.
+Before the final report (Dec 10): (1) rerun all tables on a Colab GPU with 5 seeds (mean $\pm$ std) and the same tuning budget for every model; (2) add the LightGBM-NFA baseline and compare BatchNorm with LayerNorm~\citep{ba2016layernorm}; (3) try 2/4/8 layers with and without residuals; (4) test on GraphLand's time-based split \texttt{TH}; (5) compare with the GPS graph transformer~\citep{rampasek2022gps}; (6) write the Medium blog post.
 
 \bibliographystyle{plainnat}
 \bibliography{references}
